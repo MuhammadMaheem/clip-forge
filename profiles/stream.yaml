@@ -1,0 +1,10 @@
+# Live streams with a facecam: just chatting, IRL, and gameplay with the streamer talking.
+# Use: clipforge run <vod-or-url> --profile stream
+# Optional: add `creator:` / `entity:` (streamer / game name) to get them as the first hashtags.
+mode: personal
+platforms: [tiktok, reels, shorts]
+niche: live stream
+notes: >-
+  Pick funny, chaotic or emotional moments with a clear setup and payoff: big reactions, fails, wins,
+  chat-driven moments. With a facecam, show the game on top and the streamer below; when there is no
+  facecam, follow the action. Never cut the streamer's face.

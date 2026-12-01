@@ -1,0 +1,10 @@
+# Podcasts and interview shows (one or more people talking, often several cameras).
+# Use: clipforge run <video-or-url> --profile podcast
+# Optional: add `creator:` / `entity:` (show or host name) to get them as the first hashtags.
+mode: personal
+platforms: [tiktok, reels, shorts]
+niche: podcast
+notes: >-
+  Pick complete moments that make sense to a stranger: the funniest bits, strong opinions, wild stories,
+  big reactions. Follow whoever is talking; split screen only when two people clearly react together.
+  Skip sponsor reads and segments that depend on slurs.

@@ -1,0 +1,9 @@
+# Gameplay where the player talks (commentary / reactions) -- one clip per moment.
+# For silent or music-only gameplay montages use the `gameplay` profile instead.
+# Use: clipforge run <video-or-url> --profile gaming
+mode: personal
+platforms: [tiktok, reels, shorts]
+niche: gaming
+notes: >-
+  Pick moments where the player's reaction and the on-screen play land together: clutches, wins,
+  rage, jump scares, hilarious fails. The clip must show what happened, not only the reaction.

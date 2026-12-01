@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.venv
+.pytest_cache/
+
+# Secrets
+.env
+
+# Pipeline data (large, machine-local)
+work/
+output/
+inbox/
+fixtures/*
+!fixtures/README.md
+bench/results/*.wav
+
+# executor scratch
+.superpowers/
+
+# Downloaded tool archives
+tools/_dl/
+bench/results/*.mp3
+bench/results/*.words.json
+bench/results/*.mp3
+

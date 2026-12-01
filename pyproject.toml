@@ -1,0 +1,61 @@
+[project]
+name = "clipforge"
+version = "0.1.0"
+description = "Long video -> hook-first 9:16 clips for TikTok and YouTube Shorts"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Muhammad Maheem" }
+]
+keywords = ["video", "shorts", "tiktok", "reels", "clips", "ffmpeg", "podcast", "streams", "gaming"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video",
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "rich>=13.9",
+    "yt-dlp[default]>=2026.10.26",
+    "httpx>=0.28.1",
+    "anthropic>=2.4.0",
+    "numpy>=1.26",
+    "pillow>=13.0.0",
+    "opencv-python-headless<5",
+]
+
+[project.optional-dependencies]
+# Local CPU transcription backend (DECISIONS D-02, hybrid).
+asr-local = ["faster-whisper>=1.1"]
+# Forced word alignment (R6.3, heavy: pulls torch) and speaker diarization (needs HF_TOKEN).
+align = ["whisperx>=3.3"]
+diarize = ["pyannote.audio>=3.3"]
+# Twitch VOD chat replay (YouTube chat uses yt-dlp, no extra needed).
+chat = ["chat-downloader>=0.2.8"]
+
+[project.urls]
+Homepage = "https://github.com/MuhammadMaheem/clip-forge"
+Issues = "https://github.com/MuhammadMaheem/clip-forge/issues"
+
+[project.scripts]
+clipforge = "clipforge.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

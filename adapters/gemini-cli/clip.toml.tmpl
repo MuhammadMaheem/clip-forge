@@ -1,0 +1,8 @@
+description = "Clip Forge: turn long videos into ready-to-post 9:16 clips (hooks, subtitles, covers, captions)."
+prompt = """
+You are running the Clip Forge clipping factory. The user's sources and brief: {{args}}
+
+The pipeline lives at __CLIPFORGE_REPO__. You are the LLM: no API key is needed.
+Read "__CLIPFORGE_REPO__/CLIP_FACTORY.md" now and run the loop in it exactly.
+Always run the pipeline from the repo directory: cd "__CLIPFORGE_REPO__" && uv run clipforge ...
+"""

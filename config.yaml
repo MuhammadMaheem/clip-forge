@@ -1,0 +1,56 @@
+# Clip Forge defaults. Override per run with --config or CLIPFORGE_* env vars
+# (nested keys use "__", e.g. CLIPFORGE_SUBTITLES__MODE=off).
+
+paths:
+  work_root: work          # per-job stage outputs (resumable checkpoints)
+  output_root: output      # "Completed - <name>/" packages land here
+  inbox: inbox             # drop videos or .txt files of links here for `clipforge watch`
+  downloads: work/_downloads  # URL download cache (kept across re-runs)
+
+ingest:
+  max_height: 2160         # download quality cap (4K when offered: sharper 9:16 crops, R5.7)
+  chat: true               # fetch live-chat replay when available (moment-mining signal)
+  inbox_settle_seconds: 10 # wait until a dropped file stops growing
+
+asr:
+  backend: auto            # auto | local | groq | deepgram   (D-21: cloud key if present, else local)
+  local_model: large-v3-turbo
+  local_compute_type: int8
+  # auto with no cloud key: local files longer than this log a "slow" warning
+  local_max_minutes: 30
+
+llm:
+  provider: agent       # agent (default, no key) | auto | anthropic | claude | codex   (D-21)
+  agent_bundle: 4          # items per task file the agent answers
+
+clips:
+  min_seconds: 60          # R4.6, owner: clips at least 1 min (D-23)
+  max_seconds: 90
+  story_max_seconds: 120
+  hard_max_seconds: 175
+  min_score: 70            # R3.1
+  max_clips: 30
+
+subtitles:
+  mode: auto               # auto | on | off   (R6.1)
+  font: Montserrat ExtraBold
+  size: 92                 # big, readable karaoke words (owner feedback 2026-11-22)
+  words_per_line: 3
+
+reframe:
+  analysis_fps: 8
+  min_hold_s: 1.5          # R5.5
+
+render:
+  crf: 17
+  preset: slow
+  maxrate: 12M
+  workers: 2
+
+hook:
+  burn_hook_text: true     # D-16
+
+campaign: null             # path to a campaign RULES.md overlay (D-17)
+
+diarize:
+  enabled: false           # speaker labels; ~3x the video length on CPU. One run: CLIPFORGE_DIARIZE__ENABLED=true

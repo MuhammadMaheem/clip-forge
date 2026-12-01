@@ -1,0 +1,11 @@
+# Gameplay montage: fast highlights from game footage (Call of Duty / Modern Warfare style shooters).
+# Use: clipforge run <gameplay-video | folder | links.txt> --profile gameplay   (same as --montage)
+mode: personal
+platforms: [tiktok, reels, shorts]
+niche: gameplay-montage
+montage: true
+notes: >-
+  Multi-kills, clutches, long-range shots, killstreak finishers and explosive moments. Frame on the
+  crosshair (full-bleed 9:16 centre crop; the HUD falls outside it). When several moments are
+  combined into one video they must share one look: same crop, same colour, same loudness, same
+  transitions, so it feels like one player in one match. Hook with the best kill first.

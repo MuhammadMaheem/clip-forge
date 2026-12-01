@@ -1,0 +1,13 @@
+.venv
+.git
+work
+output
+inbox
+fixtures
+tools
+bench/results
+tests
+docs
+.env
+**/__pycache__
+.pytest_cache

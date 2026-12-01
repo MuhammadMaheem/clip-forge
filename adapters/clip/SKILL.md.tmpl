@@ -1,0 +1,21 @@
+---
+name: clip
+description: Turn long videos (streams, podcasts, YouTube links) into ready-to-post 9:16 clips with hooks, subtitles, covers and captions using the Clip Forge pipeline. Use when the user types __INVOKE__, gives a video file, folder or link, or asks to clip, cut shorts or make reels/TikToks from long videos. Works for campaign clipping (with a rules document) and for personal channels.
+---
+
+# __INVOKE__ — Clip Forge clipping factory
+
+Usage: `__INVOKE__ <file | folder | YouTube link | links.txt> "<one-line brief>"`, for example
+`__INVOKE__ ~/Videos/streams "Acme campaign, TikTok + Reels, rules in ~/Docs/acme.md"` or
+`__INVOKE__ ~/Videos/podcast.mp4 "use the podcast profile"`.
+Everything the user wrote after `__INVOKE__` is the source(s) and the brief.
+For gameplay footage (Call of Duty and similar) the user wants one montage video: use `--profile gameplay` or
+`--montage` (see section 3b of the playbook), e.g. `__INVOKE__ ~/Videos/cod-clips "gameplay montage"`.
+
+The pipeline lives at `__CLIPFORGE_REPO__`. You are the LLM: no API key is needed. Read the playbook and follow it exactly:
+
+**Read `"__CLIPFORGE_REPO__/CLIP_FACTORY.md"` now, then run the loop in it.**
+
+Always run the pipeline from the repo directory: `cd "__CLIPFORGE_REPO__" && uv run clipforge ...`.
+Saved profiles live in `__CLIPFORGE_REPO__/profiles/` (`--profile <name>`). Finished clips appear in
+`__CLIPFORGE_REPO__/output/Completed - <video name>/`, ready to review and post.

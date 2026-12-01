@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-30 16:32",
+  "backend": "local",
+  "model": "large-v3-turbo",
+  "compute_type": "int8",
+  "threads": 8,
+  "source": "fixtures/podcast_2p.mp4",
+  "window": [
+    600.0,
+    1800.0
+  ],
+  "audio_minutes": 20.0,
+  "model_load_s": 735.3,
+  "transcribe_s": 1067.2,
+  "rtf": 0.889,
+  "est_6h_hours": 5.34,
+  "language": "en",
+  "word_count": 4213
+}

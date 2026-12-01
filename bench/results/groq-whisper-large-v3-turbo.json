@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-27 14:02",
+  "backend": "groq",
+  "model": "whisper-large-v3-turbo",
+  "compute_type": null,
+  "threads": null,
+  "source": "fixtures/podcast_2p.mp4",
+  "window": [
+    600.0,
+    1800.0
+  ],
+  "audio_minutes": 20.0,
+  "model_load_s": 0.0,
+  "transcribe_s": 5.0,
+  "rtf": 0.004,
+  "est_6h_hours": 0.02,
+  "language": "English",
+  "word_count": 4065
+}
