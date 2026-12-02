@@ -19,7 +19,7 @@ from clipforge.asr.types import Transcript
 from clipforge.clip import ClipFraming, ClipPlan, load_clips, load_framings, snap_to_frames
 from clipforge.job import Job
 from clipforge.log import get_logger
-from clipforge import media
+from clipforge import hardware, media
 from clipforge.render import ass, facecam_ai, graph
 from clipforge.runner import REGISTRY
 
@@ -43,7 +43,7 @@ def probe(path: Path) -> dict:
 
 def render_clip(src: Path, clip: ClipPlan, framing: ClipFraming, ass_text: str | None, fps: str, out: Path,
                 cfg, workdir: Path, cache: Path | None = None, in_matrix: str = "bt709",
-                match: dict | None = None, limiter: bool = False) -> dict:
+                match: dict | None = None, limiter: bool = False, encoder=None) -> dict:
     """Render one clip into `out`; `workdir` holds the ASS file and a fonts/ dir (ffmpeg runs there).
     With `cache`, a finished render is kept under a key of everything that shapes it, so a crashed or
     re-run stage re-encodes only the clips that are not done yet (resumable per clip)."""
@@ -72,7 +72,8 @@ def render_clip(src: Path, clip: ClipPlan, framing: ClipFraming, ass_text: str |
     st = src.stat()
     key = hashlib.sha1(json.dumps([str(src), st.st_size, int(st.st_mtime), clip.model_dump(), framing.model_dump(),
                                    ass_text, fps, cfg.model_dump(), sorted(str(v) for v in ai_inputs.values()), in_matrix,
-                                   *([match] if match else []), *(["limiter-0.68"] if limiter else [])],  # only montages: other clips keep their cache keys
+                                   *([match] if match else []), *(["limiter-0.68"] if limiter else []),
+                                   *([encoder.name] if encoder is not None and encoder.is_gpu else [])],  # only montages: other clips keep their cache keys
                                   sort_keys=True, default=str).encode()).hexdigest()[:16]
     hit = cache / f"{key}.mp4" if cache else None
     meta = cache / f"{key}.json" if cache else None
@@ -80,9 +81,15 @@ def render_clip(src: Path, clip: ClipPlan, framing: ClipFraming, ass_text: str |
         shutil.copy2(hit, out)
         return json.loads(meta.read_text()) | {"file": out.name, "cached": True}
     ln = measure_loudness(src, clip, fps, match)
+    used = encoder.name if encoder is not None else "libx264"
     cmd = graph.build_cmd(src, clip, framing, ass_name, fps, out, cfg, ln, ai_inputs=ai_inputs, in_matrix=in_matrix,
-                          match=match, limiter=limiter)
+                          match=match, limiter=limiter, encoder=encoder)
     res = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
+    if res.returncode != 0 and encoder is not None and encoder.is_gpu:  # a GPU job that fails runs again on the CPU
+        used = "libx264"
+        cmd = graph.build_cmd(src, clip, framing, ass_name, fps, out, cfg, ln, ai_inputs=ai_inputs,
+                              in_matrix=in_matrix, match=match, limiter=limiter)
+        res = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(f"render clip {clip.n} failed: {res.stderr[-1500:]}")
     p = probe(out)
@@ -92,7 +99,7 @@ def render_clip(src: Path, clip: ClipPlan, framing: ClipFraming, ass_text: str |
     if (v["width"], v["height"]) != (1080, 1920) or abs(dur - clip.duration) > 0.15 or abs(vdur - clip.duration) > 0.15:
         raise RuntimeError(f"clip {clip.n}: got {v['width']}x{v['height']} {dur:.2f}s (video {vdur:.2f}s), "
                            f"expected 1080x1920 {clip.duration:.2f}s")
-    info = {"file": out.name, "duration_s": round(dur, 3), "loudnorm": ln, "facecam_ai": len(ai_inputs),
+    info = {"file": out.name, "duration_s": round(dur, 3), "loudnorm": ln, "facecam_ai": len(ai_inputs), "encoder": used,
             "facecam_ai_errors": ai_errors[:5]}
     if cache is not None:
         cache.mkdir(parents=True, exist_ok=True)
@@ -106,9 +113,11 @@ def source_matrix(source: dict) -> str:
     return source.get("color_matrix") or media.color_matrix({"height": source.get("height")})
 
 
-@REGISTRY.register("render", config_sections=("render", "subtitles", "hook", "brief", "gameplay"))
+@REGISTRY.register("render", config_sections=("render", "subtitles", "hook", "brief", "gameplay", "hardware"))
 def run(job: Job, out: Path) -> dict:
     cfg, log = job.config, get_logger(job)
+    encoder = hardware.choose_encoder(cfg.hardware.device)
+    log.info("render.encoder", encoder=encoder.name, device=cfg.hardware.device)
     source = json.loads((job.stage_dir("ingest") / "source.json").read_text())
     src, fps = Path(source["path"]), source.get("fps") or "30/1"
     matrix = source_matrix(source)
@@ -130,7 +139,7 @@ def run(job: Job, out: Path) -> dict:
             log.info("render.match", clip=clip.n, plan={i: m for i, m in match.items() if m["grade"] or m["gain_db"]})
         info = render_clip(src, clip, framing, text, fps, out / f"clip_{clip.n:02d}.mp4", cfg.render, out,
                            cache=job.work_dir / "_cache" / "render", in_matrix=matrix, match=match,
-                           limiter=cfg.gameplay.enabled)
+                           limiter=cfg.gameplay.enabled, encoder=encoder)
         info |= {"n": clip.n, "subtitles": subs, "layouts": sorted({s.layout for s in framing.shots})}
         log.info("render.clip", clip=clip.n, duration_s=info["duration_s"], subtitles=subs, layouts=info["layouts"])
         return info

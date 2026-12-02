@@ -59,7 +59,9 @@ def resolve_backend(cfg: Config, duration_s: float, secrets: Secrets | None = No
 def make_backend(kind: AsrBackend, cfg: Config, secrets: Secrets | None = None) -> Backend:
     secrets = secrets or Secrets()
     if kind == AsrBackend.LOCAL:
-        return LocalBackend(cfg.asr.local_model, cfg.asr.local_compute_type)
+        from clipforge import hardware
+        dev, ctype = hardware.whisper_setup(cfg.hardware.device, cfg.asr.local_compute_type)
+        return LocalBackend(cfg.asr.local_model, ctype, device=dev)
     if kind == AsrBackend.GROQ:
         if not secrets.groq_api_key:
             raise AsrError("asr.backend=groq needs GROQ_API_KEY in .env")
@@ -76,9 +78,10 @@ class LocalBackend:
     chunked = True
     diarizes = False
 
-    def __init__(self, model: str, compute_type: str, threads: int | None = None):
+    def __init__(self, model: str, compute_type: str, threads: int | None = None, device: str = "cpu"):
         self.model = model
         self._compute_type = compute_type
+        self._device = device
         self._threads = threads
         self._wm = None
 
@@ -90,18 +93,36 @@ class LocalBackend:
                 raise AsrError("local ASR needs the extra: uv sync --extra asr-local") from exc
             import os
 
-            self._wm = WhisperModel(self.model, device="cpu", compute_type=self._compute_type,
-                                    cpu_threads=self._threads or os.cpu_count() or 4)
+            try:
+                self._wm = WhisperModel(self.model, device=self._device, compute_type=self._compute_type,
+                                        cpu_threads=self._threads or os.cpu_count() or 4)
+            except Exception:
+                if self._device == "cpu":
+                    raise
+                self._fall_back_to_cpu()  # the GPU libraries are missing or broken: run on the CPU instead
+                return self._load()
         return self._wm
 
+    def _fall_back_to_cpu(self) -> None:
+        self._device, self._compute_type, self._wm = "cpu", "int8", None
+
     def transcribe(self, audio: Path, language: str | None) -> ChunkResult:
-        segments, info = self._load().transcribe(
-            str(audio), word_timestamps=True, vad_filter=True, beam_size=5, language=language,
-            condition_on_previous_text=False,  # avoids runaway repetition on long audio
-            initial_prompt=_PUNCT_PROMPT)  # without it Whisper drops punctuation/case on cold chunks
-        words = [Word(w=w.word.strip(), s=round(w.start, 3), e=round(w.end, 3), p=round(w.probability, 3))
-                 for seg in segments for w in (seg.words or []) if w.word.strip()]
-        return ChunkResult(words, info.language)
+        def run():
+            segments, info = self._load().transcribe(
+                str(audio), word_timestamps=True, vad_filter=True, beam_size=5, language=language,
+                condition_on_previous_text=False,  # avoids runaway repetition on long audio
+                initial_prompt=_PUNCT_PROMPT)  # without it Whisper drops punctuation/case on cold chunks
+            words = [Word(w=w.word.strip(), s=round(w.start, 3), e=round(w.end, 3), p=round(w.probability, 3))
+                     for seg in segments for w in (seg.words or []) if w.word.strip()]
+            return ChunkResult(words, info.language)
+
+        try:
+            return run()
+        except RuntimeError:  # CUDA errors surface at the first decode (missing cuBLAS/cuDNN, out of memory)
+            if self._device == "cpu":
+                raise
+            self._fall_back_to_cpu()
+            return run()
 
 
 class GroqBackend:

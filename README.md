@@ -38,11 +38,12 @@ result: output/Completed - <video name>/
 8. [Profiles and briefs](#profiles-and-briefs-telling-it-about-your-channel)
 9. [Settings you may want to change](#settings-you-may-want-to-change)
 10. [Optional extras](#optional-extras)
-11. [Speed and cost](#speed-and-cost)
-12. [Troubleshooting](#troubleshooting)
-13. [Limits, in honesty](#limits-in-honesty)
-14. [Project map and development](#project-map-and-development)
-15. [License](#license)
+11. [CPU and GPU](#cpu-and-gpu)
+12. [Speed and cost](#speed-and-cost)
+13. [Troubleshooting](#troubleshooting)
+14. [Limits, in honesty](#limits-in-honesty)
+15. [Project map and development](#project-map-and-development)
+16. [License](#license)
 
 ---
 
@@ -361,6 +362,7 @@ uv run clipforge queue                       # what is done / waiting for the as
 uv run clipforge status <source>             # state of every step for one video
 uv run clipforge watch [--once]              # process videos dropped into the inbox/ folder
 uv run clipforge review "output/Completed - <name>"   # browser page to approve / reject / change hook
+uv run clipforge hardware                    # which CPU / GPU will be used on this machine
 uv run clipforge stages                      # list the steps
 uv run clipforge agent-prompt [--full]       # instructions to paste into any assistant
 ```
@@ -373,6 +375,7 @@ Useful options for `run`:
 | `--brief file.yaml` | Use a brief file; its fields override the profile |
 | `--until STAGE` | Stop after a step (for example `--until mine` to look at the candidate moments first) |
 | `--force STAGE` | Re-run a step and everything after it (for example `--force render` after changing render settings) |
+| `--device auto\|cpu\|gpu` | Use a working GPU when there is one (`auto`, default), never (`cpu`), or say so when none works (`gpu`) |
 | `--montage` | Gameplay montage mode |
 | `--name "Title"` | Name of the merged montage video |
 | `--save-profile NAME` | Save the brief you used as `profiles/NAME.yaml` |
@@ -444,6 +447,7 @@ CLIPFORGE_RENDER__PRESET=veryfast uv run clipforge run video.mp4 --profile podca
 | `render.preset` | `slow` | x264 speed vs size. `veryfast` renders much faster with slightly bigger files. |
 | `render.crf` | 17 | Quality (lower = better and bigger) |
 | `render.workers` | 2 | How many clips render at the same time |
+| `hardware.device` | `auto` | `auto` = a working GPU else CPU, `cpu` = never use a GPU, `gpu` |
 | `qa.lufs_target` | −14 | Loudness target |
 | `paths.work_root` / `output_root` | `work` / `output` | Where working files and results go |
 | `poster.times` | `["19:00"]` | Daily posting slots written to `schedule.csv` |
@@ -466,6 +470,42 @@ Install an extra by adding `--extra NAME` to `uv sync`.
 **GPU facecam upscaling (optional):** small streamer facecam overlays are sharpened with Real-ESRGAN
 (`ncnn-vulkan`, works on any Vulkan GPU). It is used automatically only when the tool is installed at the path in
 `render.facecam_ai_tool`; otherwise facecams use normal sharpening.
+
+---
+
+## CPU and GPU
+
+Clip Forge uses **whatever is available** and always has a CPU path, so it runs on any machine. It tests a GPU
+before trusting it, and if a GPU job fails halfway it runs that job again on the CPU. A missing or broken GPU never
+fails a run.
+
+| Work | GPU used when available | Otherwise |
+|---|---|---|
+| **Video encoding** (the slowest step) | NVIDIA **NVENC**, Intel **QSV**, **VAAPI** (Linux Intel/AMD), Apple **VideoToolbox**, AMD **AMF** | `libx264` on the CPU (best quality per file size) |
+| **Local transcription** (`faster-whisper`) | NVIDIA **CUDA** (float16) | CPU (int8) |
+| **Facecam sharpening** | Real-ESRGAN on any Vulkan GPU, if you installed the tool (see extras) | Normal sharpening |
+| Face / person detection, cutting, subtitles | CPU only | |
+
+See what your machine will use:
+
+```bash
+uv run clipforge hardware
+```
+
+It lists every GPU encoder ffmpeg offers, whether it passed a real test encode, and what rendering and
+transcription will use. Choose the behaviour per run with `--device auto|cpu|gpu`, or in `config.yaml`
+(`hardware.device`), or with `CLIPFORGE_HARDWARE__DEVICE=cpu`.
+
+Notes:
+
+- `auto` (default) uses a working GPU encoder when it finds one. GPU encoders are much faster, but a CPU `libx264`
+  encode at the default `slow` preset gives slightly better quality per megabyte. For the best possible file, use
+  `--device cpu`.
+- NVIDIA transcription needs the CUDA 12 libraries (cuBLAS and cuDNN) installed, as for any `faster-whisper` GPU
+  use. If they are missing, Clip Forge falls back to the CPU on its own.
+- The GPU paths are written to the ffmpeg and faster-whisper documentation and tested with fake encoders and a real
+  fallback test, but the author's machine has no working GPU, so **a real NVENC / QSV / VAAPI / VideoToolbox / AMF /
+  CUDA run has not been seen**. If one fails for you, report it with the output of `clipforge hardware`.
 
 ---
 
@@ -496,7 +536,8 @@ Measured on an 8-core CPU, 31 GB RAM, no usable GPU. Your machine will differ.
 | Transcription takes forever | You are on the local CPU path. Add a `GROQ_API_KEY` to `.env`, or test with a shorter video. |
 | `no clip passed QA` | Open `work/<video>/package/report.md`: each failed check is listed with the reason. Common causes: loudness slightly out of range, or too short (a montage with too few moments). |
 | Montage says `short:` | Fewer good moments than needed for 60 s. Use more footage, lower `gameplay.montage_min`, or lower `gameplay.min_score`. |
-| Render is very slow | Use `CLIPFORGE_RENDER__PRESET=veryfast`, close other programs, or lower `render.workers` if memory is tight. |
+| Render is very slow | Run `uv run clipforge hardware` to see whether a GPU encoder works here. Otherwise use `CLIPFORGE_RENDER__PRESET=veryfast`, close other programs, or lower `render.workers` if memory is tight. |
+| A GPU is listed but "fails a test encode" | Its driver or device is not usable. Clip Forge uses the CPU instead. Update the GPU driver, or install the VAAPI / NVENC runtime for your card. |
 | Disk fills up | Delete old folders in `work/` (downloads are in `work/_downloads`). Finished videos in `output/` are separate and safe. |
 | I changed a setting and nothing changed | The step is cached. Force it: `uv run clipforge run <video> --force render` (re-runs that step and everything after). |
 | Start a video over completely | Delete its folder in `work/` (`clipforge status <video>` shows the folder name). |
@@ -530,6 +571,7 @@ src/clipforge/
   mining/     moment signals, window scanning, scoring; mining/gameplay.py for game footage
   reframe/    camera-cut tracking and the 9:16 layout engine
   render/     subtitles, FFmpeg graph, facecam upscaling, montage look matching
+  hardware.py CPU / GPU detection and fallback
   vision/     face (YuNet) and person (YOLOX) detection
   stages/     the resumable pipeline steps (one file each)
   merge.py    joins several clips into one master for montages

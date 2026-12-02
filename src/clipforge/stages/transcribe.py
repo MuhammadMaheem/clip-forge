@@ -27,7 +27,7 @@ from clipforge.runner import REGISTRY
 ASR_CACHE_VERSION = 2  # bump when backend prompts/params change so cached chunks are not reused
 
 
-@REGISTRY.register("transcribe", config_sections=("asr", "diarize", "glossary", "gameplay"), version=2)
+@REGISTRY.register("transcribe", config_sections=("asr", "diarize", "glossary", "gameplay", "hardware"), version=2)
 def run(job: Job, out: Path) -> dict:
     cfg, log = job.config, get_logger(job)
     if cfg.gameplay.enabled and not cfg.gameplay.commentary:  # gameplay montage mode (--montage)

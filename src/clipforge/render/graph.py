@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clipforge.clip import ClipFraming, ClipPlan, Panel, snap_to_frames
+from clipforge.hardware import CPU
 
 FADE = 0.015
 OUT_W, OUT_H = 1080, 1920
@@ -89,7 +90,8 @@ def inputs(src: Path, clip: ClipPlan) -> list[str]:
 def build_cmd(src: Path, clip: ClipPlan, framing: ClipFraming, ass_name: str | None, fps: str, out: Path,
               cfg, loudnorm: dict | None, fonts_dir: str = "fonts",
               ai_inputs: dict[tuple[int, tuple[int, int, int, int]], Path] | None = None,
-              in_matrix: str = "bt709", match: dict[int, dict] | None = None, limiter: bool = False) -> list[str]:
+              in_matrix: str = "bt709", match: dict[int, dict] | None = None, limiter: bool = False,
+              encoder=None) -> list[str]:
     """match: segment index -> {"grade": eq args, "gain_db": dB} (montage look matching).
     ai_inputs: (segment index, panel crop) -> AI-upscaled clip of that crop (facecam_ai.py); such
     panels are blended `facecam_ai_blend` AI with their lanczos version (natural skin, sharper edges)."""
@@ -145,6 +147,10 @@ def build_cmd(src: Path, clip: ClipPlan, framing: ClipFraming, ass_name: str | N
         vlabels.append(f"[v{j}]")
     tail = f",ass={ass_name}:fontsdir={fonts_dir}" if ass_name else ""
     fc.append(f"{''.join(vlabels)}concat=n={len(vlabels)}:v=1:a=0,format=yuv420p{tail}[vout]")
+    vmap = "[vout]"
+    if encoder is not None and encoder.upload:  # GPU encoder that wants frames uploaded (VAAPI)
+        fc.append(f"[vout]{encoder.upload}[vhw]")
+        vmap = "[vhw]"
     aparts, alabel = audio_chain(clip, gains)
     fc += aparts
     # game audio is all transients: loudnorm falls back to dynamic mode and AAC adds inter-sample peaks, so
@@ -152,11 +158,11 @@ def build_cmd(src: Path, clip: ClipPlan, framing: ClipFraming, ass_name: str | N
     cap = ",alimiter=limit=0.68:level=false" if limiter else ""
     fc.append(f"[{alabel}]{loudnorm_filter(loudnorm)}{cap},aresample=48000[aout]")
     return [
-        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *inputs(src, clip),
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *(encoder.pre_input if encoder else []),
+        *inputs(src, clip),
         *[a for path in ai_inputs.values() for a in ("-i", str(path))],
-        "-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "[aout]",
-        "-c:v", "libx264", "-profile:v", "high", "-preset", cfg.preset, "-crf", str(cfg.crf),
-        "-maxrate", cfg.maxrate, "-bufsize", cfg.bufsize, "-pix_fmt", "yuv420p",
+        "-filter_complex", ";".join(fc), "-map", vmap, "-map", "[aout]",
+        *((encoder or CPU).codec_args(cfg.crf, cfg.maxrate, cfg.bufsize, cfg.preset)),
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
         "-c:a", "aac", "-b:a", f"{cfg.audio_kbps}k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart", str(out)]

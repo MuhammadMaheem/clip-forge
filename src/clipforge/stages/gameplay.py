@@ -102,6 +102,7 @@ def mine(job: Job, out: Path, *, client: llm.LlmClient | None = None) -> dict:
     action = gp.action_curve(impact, motion, hud)
     hots = gp.pick_hotspots(action, impact, motion, hud, cuts, duration, gap=g.peak_gap, lo=g.moment_min,
                             hi=g.moment_max)
+    hots = hots[:g.max_hotspots]  # pick_hotspots returns them strongest first
     log.info("gameplay.hotspots", found=len(hots), cuts=len(cuts))
 
     client = client or llm.make_client(

@@ -54,3 +54,21 @@ campaign: null             # path to a campaign RULES.md overlay (D-17)
 
 diarize:
   enabled: false           # speaker labels; ~3x the video length on CPU. One run: CLIPFORGE_DIARIZE__ENABLED=true
+
+hardware:
+  device: auto            # auto = a working GPU for encoding / transcription, else CPU | cpu = never use a GPU | gpu
+
+gameplay:                 # montage mode (clipforge run ... --montage); see README "Gameplay montages"
+  enabled: false
+  commentary: false        # true = also transcribe a streamer talking over the game
+  montage_min: 60          # finished video length, seconds
+  montage_max: 90
+  moment_min: 5            # one highlight, seconds
+  moment_max: 22
+  max_montages: 3
+  max_hotspots: 48         # strongest hotspots reviewed per video
+  focus_x: 0.5             # crosshair column, share of the frame width
+  order: build_up          # build_up | chronological
+  cold_open: true
+  match_look: true
+  merge_height: 1080

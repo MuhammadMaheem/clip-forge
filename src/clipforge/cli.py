@@ -87,6 +87,7 @@ def run(
     brief_path: Annotated[Path | None, typer.Option("--brief", help="brief YAML (mode, platforms, ...)")] = None,
     profile: Annotated[str | None, typer.Option(help="saved brief in profiles/<name>.yaml")] = None,
     save_profile_as: Annotated[str | None, typer.Option("--save-profile", help="save the brief as a profile")] = None,
+    device: Annotated[str | None, typer.Option(help="auto (a working GPU, else CPU) | cpu | gpu; default from config")] = None,
     montage: Annotated[bool, typer.Option("--montage", help="gameplay montage: best moments of game footage, merged into one video with one look")] = False,
     name: Annotated[str | None, typer.Option(help="montage: name of the merged video (default: the folder name)")] = None,
     config: ConfigOpt = None,
@@ -106,6 +107,11 @@ def run(
         raise typer.Exit(1)
     if brief is not None:
         cfg = cfg.model_copy(update={"brief": brief})
+    if device is not None:
+        if device not in ("auto", "cpu", "gpu"):
+            console.print("[red]--device must be auto, cpu or gpu[/]")
+            raise typer.Exit(1)
+        cfg = cfg.model_copy(update={"hardware": cfg.hardware.model_copy(update={"device": device})})
     montage = montage or bool(brief is not None and brief.montage)
     if montage:  # gameplay montage mode (no ASR, hotspot mining, one crosshair crop, one look)
         cfg = cfg.model_copy(update={"gameplay": cfg.gameplay.model_copy(update={"enabled": True})})
@@ -213,6 +219,25 @@ def queue(config: ConfigOpt = None) -> None:
     for r in data["rows"]:
         style = {"done": "green", "waiting": "yellow", "failed": "red", "running": "cyan"}[r["state"]]
         table.add_row(r["job"], f"[{style}]{r['state']}[/]", r["stage"] or "", str(r["pending"] or ""))
+    console.print(table)
+
+
+@app.command("hardware")
+def hardware_cmd(config: ConfigOpt = None) -> None:
+    """Show which CPU / GPU Clip Forge will use here (a GPU is used only after a real test)."""
+    from clipforge import hardware as hw
+    cfg = load_config(config)
+    r = hw.report(cfg.hardware.device, cfg.asr.local_compute_type, cfg.render.facecam_ai_tool)
+    table = Table(title=f"hardware ({r.system}, {r.cpu_threads} CPU threads, device={cfg.hardware.device})")
+    table.add_column("what")
+    table.add_column("state")
+    for name, ok in r.encoders:
+        table.add_row(f"video encoder {name}", "[green]works[/]" if ok else "[yellow]listed, but fails a test encode[/]")
+    if not r.encoders:
+        table.add_row("GPU video encoders", "none found in this ffmpeg")
+    table.add_row("render uses", f"[bold]{r.selected.name}[/] ({'GPU' if r.selected.is_gpu else 'CPU'})")
+    table.add_row("local transcription uses", f"{r.whisper[0]} ({r.whisper[1]})")
+    table.add_row("facecam AI upscaler (Vulkan)", "installed" if r.upscaler else "not installed (CPU sharpening is used)")
     console.print(table)
 
 

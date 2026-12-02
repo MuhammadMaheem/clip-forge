@@ -181,12 +181,19 @@ class Gameplay(BaseModel):
     max_montages: int = Field(3, ge=1)
     peak_gap: float = 8  # min seconds between two hotspots handed to the agent
     hotspots_per_window: int = Field(8, ge=1, le=8)
+    max_hotspots: int = Field(48, ge=1)  # strongest hotspots kept for the whole video (long VODs: bounds the review work)
     min_score: int = Field(45, ge=0, le=100)  # a moment needs this to enter the pool (montage length decides the rest)
     order: Literal["build_up", "chronological"] = "build_up"  # build_up: weakest first, best moment last
     cold_open: bool = True  # 1.8 s flash of the best moment at the start (the hook)
     match_look: bool = True  # even out brightness, saturation and loudness between moments
     merge_height: int = Field(1080, ge=480, le=2160)  # master height when several inputs are merged
     merge_fps: int = Field(60, ge=24, le=60)
+
+
+class Hardware(BaseModel):
+    """Which hardware to use. auto = a working GPU when there is one, else the CPU; cpu = never use a GPU.
+    Left out of every stage hash while it is `auto` (older jobs keep their fingerprints)."""
+    device: Literal["auto", "cpu", "gpu"] = "auto"
 
 
 class Config(BaseSettings):
@@ -211,6 +218,7 @@ class Config(BaseSettings):
     qa: Qa = Qa()
     poster: Poster = Poster()
     gameplay: Gameplay = Gameplay()
+    hardware: Hardware = Hardware()
     campaign: Path | None = None  # D-17
     brief: Brief | None = None  # D-21: set by the CLI from --brief / --profile / <folder>/brief.yaml
 
@@ -230,7 +238,8 @@ class Config(BaseSettings):
         """Stable hash of the given top-level sections, used to invalidate stages."""
         dump = self.model_dump(mode="json")
         # gameplay montage mode only joins the hash when it is on (older jobs keep their fingerprints)
-        sections = tuple(s for s in sections if s != "gameplay" or self.gameplay.enabled)
+        sections = tuple(s for s in sections if (s != "gameplay" or self.gameplay.enabled)
+                         and (s != "hardware" or self.hardware.device != "auto"))
         brief = dump.get("brief") or {}
         if isinstance(brief, dict) and not brief.get("montage"):
             brief.pop("montage", None)
