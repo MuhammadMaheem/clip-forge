@@ -329,6 +329,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "typer" },
+    { name = "tzdata" },
     { name = "yt-dlp", extra = ["default"] },
 ]
 
@@ -366,6 +367,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", specifier = ">=13.9" },
     { name = "typer", specifier = ">=0.12" },
+    { name = "tzdata", specifier = ">=2025.1" },
     { name = "whisperx", marker = "extra == 'align'", specifier = ">=3.3" },
     { name = "yt-dlp", extras = ["default"], specifier = ">=2026.10.26" },
 ]

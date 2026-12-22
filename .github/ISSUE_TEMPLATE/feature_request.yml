@@ -1,0 +1,14 @@
+name: Idea
+description: Suggest something Clip Forge should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: What kind of video, and what is missing or annoying today?
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

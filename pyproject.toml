@@ -32,6 +32,7 @@ dependencies = [
     "numpy>=1.26",
     "pillow>=13.0.0",
     "opencv-python-headless<5",
+    "tzdata>=2025.1",  # named posting timezones on systems without a tz database (Windows, slim containers)
 ]
 
 [project.optional-dependencies]

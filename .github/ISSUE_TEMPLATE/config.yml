@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting guide
+    url: https://github.com/MuhammadMaheem/clip-forge#troubleshooting
+    about: Common problems and their fixes

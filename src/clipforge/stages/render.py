@@ -81,25 +81,34 @@ def render_clip(src: Path, clip: ClipPlan, framing: ClipFraming, ass_text: str |
         shutil.copy2(hit, out)
         return json.loads(meta.read_text()) | {"file": out.name, "cached": True}
     ln = measure_loudness(src, clip, fps, match)
-    used = encoder.name if encoder is not None else "libx264"
-    cmd = graph.build_cmd(src, clip, framing, ass_name, fps, out, cfg, ln, ai_inputs=ai_inputs, in_matrix=in_matrix,
-                          match=match, limiter=limiter, encoder=encoder)
-    res = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
-    if res.returncode != 0 and encoder is not None and encoder.is_gpu:  # a GPU job that fails runs again on the CPU
-        used = "libx264"
+
+    def attempt(enc) -> float:
         cmd = graph.build_cmd(src, clip, framing, ass_name, fps, out, cfg, ln, ai_inputs=ai_inputs,
-                              in_matrix=in_matrix, match=match, limiter=limiter)
+                              in_matrix=in_matrix, match=match, limiter=limiter, encoder=enc)
         res = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"render clip {clip.n} failed: {res.stderr[-1500:]}")
-    p = probe(out)
-    v = next(s for s in p["streams"] if s["codec_type"] == "video")
-    dur = float(p["format"]["duration"])
-    vdur = float(v.get("duration") or dur)
-    if (v["width"], v["height"]) != (1080, 1920) or abs(dur - clip.duration) > 0.15 or abs(vdur - clip.duration) > 0.15:
-        raise RuntimeError(f"clip {clip.n}: got {v['width']}x{v['height']} {dur:.2f}s (video {vdur:.2f}s), "
-                           f"expected 1080x1920 {clip.duration:.2f}s")
+        if res.returncode != 0:
+            raise RuntimeError(f"render clip {clip.n} failed: {res.stderr[-1500:]}")
+        p = probe(out)
+        v = next(s for s in p["streams"] if s["codec_type"] == "video")
+        dur = float(p["format"]["duration"])
+        vdur = float(v.get("duration") or dur)
+        if ((v["width"], v["height"]) != (1080, 1920) or abs(dur - clip.duration) > 0.15
+                or abs(vdur - clip.duration) > 0.15):
+            raise RuntimeError(f"clip {clip.n}: got {v['width']}x{v['height']} {dur:.2f}s (video {vdur:.2f}s), "
+                               f"expected 1080x1920 {clip.duration:.2f}s")
+        return dur
+
+    used, fallback = encoder.name if encoder is not None else "libx264", ""
+    try:
+        dur = attempt(encoder)
+    except (RuntimeError, subprocess.SubprocessError, StopIteration) as exc:
+        if encoder is None or not encoder.is_gpu:
+            raise
+        # D-34: a GPU job that crashes or writes a broken file is rendered again on the CPU, and says so
+        used, fallback = "libx264", f"{encoder.name}: {exc}"[-400:]
+        dur = attempt(None)
     info = {"file": out.name, "duration_s": round(dur, 3), "loudnorm": ln, "facecam_ai": len(ai_inputs), "encoder": used,
+            "encoder_fallback": fallback,
             "facecam_ai_errors": ai_errors[:5]}
     if cache is not None:
         cache.mkdir(parents=True, exist_ok=True)
@@ -140,6 +149,8 @@ def run(job: Job, out: Path) -> dict:
         info = render_clip(src, clip, framing, text, fps, out / f"clip_{clip.n:02d}.mp4", cfg.render, out,
                            cache=job.work_dir / "_cache" / "render", in_matrix=matrix, match=match,
                            limiter=cfg.gameplay.enabled, encoder=encoder)
+        if info.get("encoder_fallback"):
+            log.warning("render.gpu_fallback", clip=clip.n, reason=info["encoder_fallback"][-300:])
         info |= {"n": clip.n, "subtitles": subs, "layouts": sorted({s.layout for s in framing.shots})}
         log.info("render.clip", clip=clip.n, duration_s=info["duration_s"], subtitles=subs, layouts=info["layouts"])
         return info

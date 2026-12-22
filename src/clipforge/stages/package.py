@@ -36,7 +36,14 @@ def _free_name(root: Path, name: str) -> Path:
     return path
 
 
-PKT = ZoneInfo("Asia/Karachi")
+def post_at(day: dt.date, hhmm: str, timezone: str = "") -> dt.datetime:
+    """A posting slot as an aware datetime: `timezone` (IANA name) or, when empty, this computer's local time."""
+    at = dt.datetime.combine(day, dt.time.fromisoformat(hhmm))
+    return at.replace(tzinfo=ZoneInfo(timezone)) if timezone else at.astimezone()
+
+
+def _today(timezone: str) -> dt.date:
+    return dt.datetime.now(ZoneInfo(timezone) if timezone else None).date()
 
 
 def schedule(n: int, times: list[str], today: dt.date, start_in_days: int = 1) -> list[tuple[int, dt.date, str]]:
@@ -123,10 +130,10 @@ def run(job: Job, out: Path, *, today: dt.date | None = None) -> dict:
                      "qa": {"passed": True, "checks": q["checks"]}, "flags": c.flags})
     if cfg.poster.schedule:
         times = (cfg.brief.schedule_times if cfg.brief and cfg.brief.schedule_times else None) or cfg.poster.times
-        plan = schedule(len(rows), times, today or dt.datetime.now(PKT).date(), cfg.poster.start_in_days)
+        plan = schedule(len(rows), times, today or _today(cfg.poster.timezone), cfg.poster.start_in_days)
         csv = ["clip,date,time"]
         for (n, day, hhmm), row in zip(plan, rows):
-            at = dt.datetime.combine(day, dt.time.fromisoformat(hhmm), PKT)
+            at = post_at(day, hhmm, cfg.poster.timezone)
             csv.append(f"{n},{day.isoformat()},{at.strftime('%H:%M:%S')}")
             row["post_at"] = at.isoformat()
         (tmp / "schedule.csv").write_text("\n".join(csv) + "\n")

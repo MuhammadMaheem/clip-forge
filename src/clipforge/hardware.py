@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -79,17 +81,36 @@ def _render_nodes() -> list[str]:
     return sorted(str(p) for p in d.glob("renderD*")) if d.is_dir() else []
 
 
-def works(enc: Encoder) -> bool:
-    """A real half-second test encode through the exact path a render uses."""
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", *enc.pre_input, "-f", "lavfi", "-i",
-           "testsrc2=s=1280x720:r=30:d=0.5"]
-    if enc.upload:
-        cmd += ["-vf", enc.upload]
-    cmd += [*enc.codec_args(17, "12M", "24M", "slow"), "-frames:v", "10", "-f", "null", "-"]
+TEST_SOURCE = "testsrc2=s=1280x720:r=30:d=0.5"
+MIN_PSNR = 28.0  # dB against the source; working encoders measure > 40, garbled or black output < 15
+
+
+def same_picture(path: Path) -> bool:
+    """Does an encode of TEST_SOURCE still look like it? Old or broken GPUs can exit 0 and return black or
+    garbled frames, so "it ran" is not proof that an encoder works."""
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(path), "-f", "lavfi", "-i", TEST_SOURCE, "-lavfi",
+           "[0:v]format=yuv420p[a];[1:v]format=yuv420p[b];[a][b]psnr=shortest=1", "-f", "null", "-"]
     try:
-        return subprocess.run(cmd, capture_output=True, timeout=60).returncode == 0
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return False
+    m = re.search(r"average:(inf|[\d.]+)", res.stderr)
+    return res.returncode == 0 and m is not None and float(m.group(1)) >= MIN_PSNR
+
+
+def works(enc: Encoder) -> bool:
+    """A real test encode through the exact path a render uses, checked against its source picture."""
+    with tempfile.TemporaryDirectory(prefix="clipforge-hw-") as tmp:
+        out = Path(tmp) / "test.mkv"
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", *enc.pre_input, "-f", "lavfi", "-i", TEST_SOURCE]
+        if enc.upload:
+            cmd += ["-vf", enc.upload]
+        cmd += [*enc.codec_args(17, "12M", "24M", "slow"), "-frames:v", "10", str(out)]
+        try:
+            ok = subprocess.run(cmd, capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return ok and same_picture(out)
 
 
 @lru_cache(maxsize=1)

@@ -23,7 +23,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project --extra asr-local --extra chat
 COPY src ./src
 COPY assets ./assets
-COPY config.yaml RULES_PLAYBOOK.md CLIP_FACTORY.md OUTPUT_SPEC.md ./
+COPY LICENSE THIRD_PARTY_NOTICES.md config.yaml RULES_PLAYBOOK.md CLIP_FACTORY.md OUTPUT_SPEC.md ./
 COPY profiles ./profiles
 RUN uv sync --frozen --no-dev --extra asr-local --extra chat
 

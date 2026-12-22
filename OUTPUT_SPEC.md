@@ -71,7 +71,7 @@ One block, no blank line (Clip Poster reads blank-line paragraphs with the same 
 ```
 
 ## schedule.csv (D-18)
-Clip Poster's ScheduleReader format, Pakistan time (Asia/Karachi; currently hard-coded in `stages/package.py`). Clips fill the daily slots in order (default one a day
+Clip Poster's ScheduleReader format, in this computer's local time (or `poster.timezone`). Clips fill the daily slots in order (default one a day
 at 19:00 from tomorrow; `poster.times`, `poster.start_in_days`, or `schedule_times` in a profile):
 
 ```

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,6 +76,8 @@ def loudnorm_filter(measured: dict | None, target_i: float = -14.0) -> str:
     base = f"loudnorm=I={target_i:g}:TP=-1:LRA=11"
     if not measured:
         return base + ":print_format=json"
+    if not math.isfinite(float(measured["input_i"])):
+        return "anull"  # silence measures -inf: nothing to level, and ffmpeg refuses the value
     return (f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
             f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
             f":offset={measured['target_offset']}:linear=true")
@@ -156,7 +159,8 @@ def build_cmd(src: Path, clip: ClipPlan, framing: ClipFraming, ass_name: str | N
     # game audio is all transients: loudnorm falls back to dynamic mode and AAC adds inter-sample peaks, so
     # montages end in a limiter 3.4 dB under full scale: AAC re-encoding of this audio adds up to +3 dB of inter-sample peaks (measured), QA wants <= -0.5 dBTP
     cap = ",alimiter=limit=0.68:level=false" if limiter else ""
-    fc.append(f"[{alabel}]{loudnorm_filter(loudnorm)}{cap},aresample=48000[aout]")
+    # some ffmpeg versions (seen on 8.0) let loudnorm's output outlast the picture: cut it to the clip length
+    fc.append(f"[{alabel}]{loudnorm_filter(loudnorm)}{cap},aresample=48000,atrim=end={clip.duration:.6f}[aout]")
     return [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *(encoder.pre_input if encoder else []),
         *inputs(src, clip),
