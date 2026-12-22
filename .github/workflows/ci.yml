@@ -28,3 +28,13 @@ jobs:
         run: uv sync --frozen
       - name: Tests
         run: uv run pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t clipforge .
+      - name: It starts
+        run: docker run --rm clipforge hardware
