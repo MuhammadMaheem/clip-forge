@@ -183,10 +183,29 @@ def test_no_audio_drift_from_resampling_across_many_cuts(tmp_path, src_ntsc):
                                                                  panels=[Panel(x=220, y=0, w=202, h=360)])])
     out = tmp_path / "drift.mp4"
     render_clip(src_ntsc, clip, framing, None, "24000/1001", out, Render(preset="ultrafast"), tmp_path / "w")
-    p = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of",
-                                   "json", str(out)], capture_output=True, text=True, check=True).stdout)
-    d = {s["codec_type"]: float(s["duration"]) for s in p["streams"]}
-    assert abs(d["audio"] - d["video"]) <= 0.0215 + 1e-3, d  # within one AAC frame
+    p = json.loads(subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries",
+                                   "stream=codec_type,duration,nb_read_packets", "-of", "json", str(out)],
+                                  capture_output=True, text=True, check=True).stdout)
+    by = {s["codec_type"]: s for s in p["streams"]}
+    # count frames: ffmpeg 7.1 leaves the last frame's duration out of the header, no picture is missing
+    video, audio = int(by["video"]["nb_read_packets"]) * 1001 / 24000, float(by["audio"]["duration"])
+    assert int(by["video"]["nb_read_packets"]) == 135
+    assert abs(audio - video) <= 0.0215 + 1e-3, (audio, video)  # within one AAC frame
+
+
+def test_a_silent_clip_still_renders(tmp_path):
+    # loudness of silence is -inf, which ffmpeg's loudnorm refuses as a measured value
+    from clipforge.stages.render import render_clip
+    src = tmp_path / "silent.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=size=640x360:rate=30:duration=3", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                    str(src)], check=True)
+    clip = CLIP.model_copy(update={"segments": [Segment(s=0.5, e=2.5)], "hook_text": ""})
+    framing = ClipFraming(n=1, src_w=640, src_h=360, shots=[Shot(t0=0, t1=99, layout="single_track",
+                                                                 panels=[Panel(x=220, y=0, w=202, h=360)])])
+    info = render_clip(src, clip, framing, None, "30/1", tmp_path / "o.mp4", Render(preset="ultrafast"), tmp_path / "w")
+    assert info["duration_s"] == pytest.approx(2.0, abs=0.05)
 
 
 def test_facecam_panel_gets_denoise_and_stronger_sharpening():

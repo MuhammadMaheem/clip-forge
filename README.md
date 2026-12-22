@@ -1,4 +1,12 @@
+<p align="center">
+  <img src="docs/media/banner.png" alt="Clip Forge: long videos in, ready-to-post clips out" width="100%">
+</p>
+
 # Clip Forge
+
+[![CI](https://github.com/MuhammadMaheem/clip-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadMaheem/clip-forge/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-FFE600)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-0E5A57)
 
 **Give it a long video. Get back ready-to-post vertical clips.**
 
@@ -12,8 +20,14 @@ TikTok, Instagram Reels and YouTube Shorts. For every video it:
 5. **burns in word-by-word subtitles**, a cover image and a ready caption with hashtags,
 6. **checks every clip** (size, length, loudness, black frames, cut-off faces) before it hands it over.
 
-It runs on a normal laptop CPU, **needs no paid AI API key** (your coding assistant makes the judgment calls,
-see [How it works](#how-it-works-in-plain-words)), and is free under the [MIT license](LICENSE).
+It **uses your graphics card when it has a working one and your CPU when it doesn't**
+([details](#cpu-and-gpu)), and it **needs no paid AI API key**: the coding assistant you already use makes the
+judgment calls ([how](#how-it-works-in-plain-words)).
+
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Animation: the vertical crop follows whoever is talking, then the clip gets hook text and word-by-word subtitles" width="720">
+  <br><sub>An illustration of what the pipeline does, not a screen recording.</sub>
+</p>
 
 ```text
 you:    clipforge run "https://youtube.com/watch?v=..." --profile podcast
@@ -116,7 +130,7 @@ The rules each step follows are numbered in [`RULES_PLAYBOOK.md`](RULES_PLAYBOOK
 
 | Thing | Why | Notes |
 |---|---|---|
-| A computer with **8 GB RAM or more** | Video processing | 16 GB+ is comfortable. No graphics card needed. |
+| A computer with **8 GB RAM or more** | Video processing | 16 GB+ is comfortable. A graphics card is used when there is one, but not needed. |
 | **Free disk space** | Downloads and working files | At least **10 GB free** per hour of high-quality source video. The `work/` folder holds downloads and caches. |
 | **Python 3.12** | Runs the code | You do **not** need to install it yourself: `uv` (below) downloads the right version. |
 | **uv** | Installs Python and the project | One command, see step 1. |
@@ -126,7 +140,7 @@ The rules each step follows are numbered in [`RULES_PLAYBOOK.md`](RULES_PLAYBOOK
 | *Optional:* a free **Groq API key** | Transcribes a 6-hour stream in minutes instead of hours | Without it, transcription runs on your CPU, about real time. |
 | *Optional:* **Node.js** | Lets yt-dlp read some YouTube pages | Only if a YouTube download complains. |
 
-**Tested on Linux** (Kali / Debian family, CPU only). macOS should work the same way (not tested by the author).
+**Tested on Linux** (Kali / Debian and Ubuntu; on the CPU and on Intel graphics). macOS should work the same way (not tested by the author).
 **Windows:** use **WSL2** (Ubuntu inside Windows) and follow the Linux steps there. Native Windows is not tested.
 
 ### 1. Install `uv`
@@ -184,7 +198,7 @@ uv run clipforge --help
 ```
 
 You should see a list of commands (`run`, `queue`, `status`, `watch`, `review`, ...). To run the project's own
-test-suite as well (about 2 minutes):
+test-suite as well (about 3 minutes):
 
 ```bash
 uv run pytest -q
@@ -451,6 +465,7 @@ CLIPFORGE_RENDER__PRESET=veryfast uv run clipforge run video.mp4 --profile podca
 | `qa.lufs_target` | −14 | Loudness target |
 | `paths.work_root` / `output_root` | `work` / `output` | Where working files and results go |
 | `poster.times` | `["19:00"]` | Daily posting slots written to `schedule.csv` |
+| `poster.timezone` | empty | Empty = your computer's local time, or a name such as `America/New_York` |
 
 Changing a setting re-runs only the steps that depend on it.
 
@@ -475,9 +490,10 @@ Install an extra by adding `--extra NAME` to `uv sync`.
 
 ## CPU and GPU
 
-Clip Forge uses **whatever is available** and always has a CPU path, so it runs on any machine. It tests a GPU
-before trusting it, and if a GPU job fails halfway it runs that job again on the CPU. A missing or broken GPU never
-fails a run.
+**GPU first, CPU otherwise.** There is nothing to configure. Before the first render, Clip Forge encodes a short test
+picture on each GPU encoder it finds and compares the result with the original, because some old or broken cards
+report success and return garbage. The first one that passes is used. If a GPU render still crashes or writes a broken
+file, that clip is done again on the CPU and the reason goes into the log.
 
 | Work | GPU used when available | Otherwise |
 |---|---|---|
@@ -498,20 +514,30 @@ transcription will use. Choose the behaviour per run with `--device auto|cpu|gpu
 
 Notes:
 
-- `auto` (default) uses a working GPU encoder when it finds one. GPU encoders are much faster, but a CPU `libx264`
-  encode at the default `slow` preset gives slightly better quality per megabyte. For the best possible file, use
-  `--device cpu`.
+- `auto` (default) uses a working GPU encoder when it finds one. A CPU `libx264` encode at the default `slow` preset
+  gives slightly better quality per megabyte. For the best possible file, use `--device cpu`.
 - NVIDIA transcription needs the CUDA 12 libraries (cuBLAS and cuDNN) installed, as for any `faster-whisper` GPU
   use. If they are missing, Clip Forge falls back to the CPU on its own.
-- The GPU paths are written to the ffmpeg and faster-whisper documentation and tested with fake encoders and a real
-  fallback test, but the author's machine has no working GPU, so **a real NVENC / QSV / VAAPI / VideoToolbox / AMF /
-  CUDA run has not been seen**. If one fails for you, report it with the output of `clipforge hardware`.
+- **What has really been run:** VAAPI on Intel UHD 620 graphics, and the CPU. NVENC, QSV, VideoToolbox, AMF and CUDA
+  are written to the ffmpeg and faster-whisper documentation but have not been run by the author yet (QSV does not
+  start on that laptop, and there is no NVIDIA, Apple or recent AMD card here). If one misbehaves for you, please [open an issue](https://github.com/MuhammadMaheem/clip-forge/issues) with the output of
+  `clipforge hardware`.
+- The Docker image is CPU only.
+
+Measured on one laptop (8 threads, Intel UHD 620), rendering 8 seconds of finished 1080×1920 video:
+
+| Footage | CPU (`libx264 slow`) | GPU (VAAPI) | Speed-up | File bitrate, CPU → GPU |
+|---|---|---|---|---|
+| Talking head | 18.3 s | 11.7 s | 1.6× | 3.2 → 3.3 Mbps |
+| Fast gameplay | 55.2 s | 14.4 s | 3.8× | 13.4 → 20.5 Mbps |
+
+The two versions look nearly the same (SSIM 0.99).
 
 ---
 
 ## Speed and cost
 
-Measured on an 8-core CPU, 31 GB RAM, no usable GPU. Your machine will differ.
+Measured on a laptop with 8 CPU threads and 31 GB RAM, on the CPU. Your machine will differ.
 
 | Job | Roughly |
 |---|---|
@@ -586,11 +612,12 @@ Run the tests: `uv run pytest -q`. Contributions are welcome, see [`CONTRIBUTING
 
 More reading: [`PLAN.md`](PLAN.md) (architecture), [`RULES_PLAYBOOK.md`](RULES_PLAYBOOK.md) (the clip-quality rules),
 [`OUTPUT_SPEC.md`](OUTPUT_SPEC.md) (exact output), [`CLIP_FACTORY.md`](CLIP_FACTORY.md) (how an assistant runs the loop),
-[`DECISIONS.md`](DECISIONS.md), [`TASKS.md`](TASKS.md), [`PROGRESS.md`](PROGRESS.md), [`ROADMAP.md`](ROADMAP.md).
+[`DECISIONS.md`](DECISIONS.md), [`TASKS.md`](TASKS.md), [`PROGRESS.md`](PROGRESS.md), [`ROADMAP.md`](ROADMAP.md),
+[`CHANGELOG.md`](CHANGELOG.md), [`SECURITY.md`](SECURITY.md).
 
 ---
 
 ## License
 
-[MIT](LICENSE) © 2026 Muhammad Maheem. Bundled models and fonts keep their own licenses (YuNet: MIT,
-YOLOX: Apache-2.0, Montserrat: SIL OFL, see `assets/OFL.txt`).
+[MIT](LICENSE) © 2026 Muhammad Maheem. Bundled models and fonts keep their own licenses, see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

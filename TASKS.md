@@ -136,4 +136,5 @@ Plan: `docs/superpowers/plans/2026-11-21-agent-clipping-factory.md`.
 - [ ] Faster render of montages (13 inputs: ~11 min per 78 s at preset slow)
 - [ ] Kill-feed / medal OCR signal; action-following crop; music bed; direct multi-source render (ROADMAP)
 - [x] CPU / GPU auto-selection (D-34): encoder + CUDA Whisper with tested fallback, `clipforge hardware`, `--device`
-  - [ ] A real GPU run (NVENC / QSV / VAAPI / VideoToolbox / AMF / CUDA): not possible on the dev laptop (no usable GPU), needs a tester
+  - [x] A real GPU run: VAAPI on Intel UHD 620 (2026-12-22)
+  - [ ] NVENC / QSV / VideoToolbox / AMF / CUDA: not run yet (QSV does not start on the dev laptop, no other GPUs here), needs testers
