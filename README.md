@@ -10,6 +10,9 @@
 
 **Give it a long video. Get back ready-to-post vertical clips.**
 
+**Free and open source** under the [MIT license](#license): anyone can install it, use it, change it and share it,
+also for paid work.
+
 Clip Forge turns podcasts, live-stream recordings and gameplay into short **1080×1920 (9:16)** videos for
 TikTok, Instagram Reels and YouTube Shorts. For every video it:
 
@@ -37,6 +40,29 @@ result: output/Completed - <video name>/
           covers/     cover_01.jpg ...
           manifest.json   report.md   schedule.csv
 ```
+
+## Quick start
+
+You need [`uv`](https://docs.astral.sh/uv/getting-started/installation/), `git`, `ffmpeg` and a coding assistant
+(Claude Code, Codex, Gemini CLI, Cursor...). On Linux, macOS or WSL2:
+
+```bash
+git clone https://github.com/MuhammadMaheem/clip-forge.git
+cd clip-forge
+uv sync --extra asr-local --extra chat    # installs everything into this folder
+uv run clipforge hardware                 # shows whether your GPU or CPU will be used
+bash adapters/install.sh                  # adds the /clip command to your assistant
+```
+
+Then tell your assistant:
+
+```text
+/clip ~/Videos/my-podcast.mp4 "my channel, post to TikTok and Shorts, use the podcast profile"
+```
+
+In Codex type `$clip` instead of `/clip`. In Cursor or Aider skip the last command and just say "clip this video: ...".
+
+New to this? The [install guide](#install-guide) explains every step, including how to get `uv` and `ffmpeg`.
 
 ---
 
@@ -520,8 +546,8 @@ Notes:
   use. If they are missing, Clip Forge falls back to the CPU on its own.
 - **What has really been run:** VAAPI on Intel UHD 620 graphics, and the CPU. NVENC, QSV, VideoToolbox, AMF and CUDA
   are written to the ffmpeg and faster-whisper documentation but have not been run by the author yet (QSV does not
-  start on that laptop, and there is no NVIDIA, Apple or recent AMD card here). If one misbehaves for you, please [open an issue](https://github.com/MuhammadMaheem/clip-forge/issues) with the output of
-  `clipforge hardware`.
+  start on that laptop, and there is no NVIDIA, Apple or recent AMD card here). If one misbehaves for you, please
+  [open an issue](https://github.com/MuhammadMaheem/clip-forge/issues) with the output of `clipforge hardware`.
 - The Docker image is CPU only.
 
 Measured on one laptop (8 threads, Intel UHD 620), rendering 8 seconds of finished 1080×1920 video:
@@ -619,5 +645,12 @@ More reading: [`PLAN.md`](PLAN.md) (architecture), [`RULES_PLAYBOOK.md`](RULES_P
 
 ## License
 
-[MIT](LICENSE) © 2026 Muhammad Maheem. Bundled models and fonts keep their own licenses, see
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Clip Forge is free software under the [MIT License](LICENSE), © 2026 Muhammad Maheem. In plain words:
+
+- **You may** use it, copy it, change it, share it and sell work made with it, privately or commercially, for free.
+- **You must** keep the copyright and license text when you pass on the code or a large part of it.
+- **There is no warranty:** it comes as it is.
+
+The [LICENSE](LICENSE) file is the text that counts. The bundled models and font keep their own open licenses, see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The license covers this software, not the videos you put into it:
+you still need the rights to those.
