@@ -161,8 +161,9 @@ def _answer(n, **kw):
 
 
 def test_package_writes_clip_poster_captions_and_schedule(tmp_path, cfg):
-    # D-18: the Completed folder loads straight into Clip Poster (captions/*.txt + schedule.csv, Pakistan time)
+    # D-18: the Completed folder loads straight into Clip Poster (captions/*.txt + schedule.csv)
     import datetime as dt
+    cfg = cfg.model_copy(update={"poster": cfg.poster.model_copy(update={"timezone": "Asia/Karachi"})})
     job = _packaged_job(tmp_path, cfg)
     (job.stage_dir("captions") / "answers.json").write_text(json.dumps({"clip_01": _answer(1), "clip_02": _answer(2)}))
     out = job.stage_dir("package")
@@ -233,3 +234,24 @@ def test_faces_cut_by_the_source_frame_are_not_crop_cuts():
     assert cut_faces([top_cut], 1920, ignore=source_edges(zoomed, 1920, 1080)) == [top_cut]
     side = Face(0, 600, 200, 220, 0.9)                  # left edge of a crop at x=0 is the source edge
     assert cut_faces([side], 1920, ignore=source_edges(Panel(x=0, y=0, w=608, h=1080), 1920, 1080)) == []
+
+
+def test_posting_times_use_local_time_unless_a_timezone_is_set():
+    import datetime as dt
+
+    from clipforge.config import Poster
+    day = dt.date(2026, 7, 1)
+    naive = dt.datetime.combine(day, dt.time(19, 0))
+    assert package.post_at(day, "19:00", Poster().timezone) == naive.astimezone()  # this computer's own zone
+    ny = package.post_at(day, "19:00", "America/New_York")
+    assert ny.isoformat() == "2026-07-01T19:00:00-04:00"
+    with pytest.raises(ValueError, match="timezone"):
+        Poster(timezone="Mars/Olympus")
+
+
+def test_the_package_imports_without_a_timezone_database():
+    # minimal Linux containers and Windows ship no tz database: importing must not need one
+    import subprocess
+    import sys
+    code = "import zoneinfo; zoneinfo.ZoneInfo = None; import clipforge.stages.package"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True).returncode == 0

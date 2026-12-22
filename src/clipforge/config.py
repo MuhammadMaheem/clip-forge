@@ -12,7 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -160,9 +160,21 @@ class Hook(BaseModel):
 
 class Poster(BaseModel):
     """D-18: the Completed folder loads straight into the Clip Poster Android app."""
-    schedule: bool = True  # write schedule.csv (clip,date,time in Pakistan time)
-    times: list[str] = ["19:00"]  # daily posting slots, HH:MM PKT; clips fill them in order, day by day
+    schedule: bool = True  # write schedule.csv (clip,date,time)
+    times: list[str] = ["19:00"]  # daily posting slots, HH:MM; clips fill them in order, day by day
     start_in_days: int = Field(1, ge=0)  # 1 = first post tomorrow
+    timezone: str = ""  # IANA name such as "America/New_York"; empty = this computer's local time
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, v: str) -> str:
+        if v:
+            from zoneinfo import ZoneInfo
+            try:
+                ZoneInfo(v)
+            except (OSError, KeyError, ValueError) as exc:  # ZoneInfoNotFoundError is a KeyError
+                raise ValueError(f"unknown timezone {v!r}: use an IANA name such as 'Asia/Karachi'") from exc
+        return v
 
 
 class Gameplay(BaseModel):
@@ -248,6 +260,8 @@ class Config(BaseSettings):
         sched = brief.pop("schedule_times", None) if isinstance(brief, dict) else None
         if "poster" in dump:
             dump["poster"] = dump["poster"] | ({"schedule_times": sched} if sched else {})
+            if not dump["poster"].get("timezone"):
+                dump["poster"].pop("timezone", None)  # default: jobs packaged before the setting keep their hash
         data = {s: dump[s] for s in sorted(sections)}
         blob = json.dumps(data, sort_keys=True).encode()
         return hashlib.sha256(blob).hexdigest()[:16]

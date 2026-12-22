@@ -156,7 +156,8 @@ def build_cmd(src: Path, clip: ClipPlan, framing: ClipFraming, ass_name: str | N
     # game audio is all transients: loudnorm falls back to dynamic mode and AAC adds inter-sample peaks, so
     # montages end in a limiter 3.4 dB under full scale: AAC re-encoding of this audio adds up to +3 dB of inter-sample peaks (measured), QA wants <= -0.5 dBTP
     cap = ",alimiter=limit=0.68:level=false" if limiter else ""
-    fc.append(f"[{alabel}]{loudnorm_filter(loudnorm)}{cap},aresample=48000[aout]")
+    # loudnorm flushes whole 100 ms blocks (ffmpeg 6/7), so the audio could outlast the picture: cut it to length
+    fc.append(f"[{alabel}]{loudnorm_filter(loudnorm)}{cap},aresample=48000,atrim=end={clip.duration:.6f}[aout]")
     return [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *(encoder.pre_input if encoder else []),
         *inputs(src, clip),

@@ -63,7 +63,7 @@ The `captions/*.txt` and `schedule.csv` files follow the Clip Poster app's forma
 
 1. Copy the whole `Completed - <name>` folder to the phone (USB, or `adb push "<folder>" /sdcard/Movies/`).
 2. In Clip Poster: Campaign tab, pick the folder. It reads `clips/`, `captions/caption_NN.txt`,
-   `covers/` and `schedule.csv` (Pakistan time, Asia/Karachi; default one clip a day at 19:00 from tomorrow).
+   `covers/` and `schedule.csv` (your computer's local time, or `poster.timezone`; default one clip a day at 19:00 from tomorrow).
 3. Do a **dry run** first, then a real post of clip 01.
 
 Testing after the first scheduled date? Clip Poster marks rows more than 10 min in the past as missed (it does

@@ -127,3 +127,50 @@ def test_whisper_falls_back_to_cpu_when_cuda_breaks(monkeypatch):
     monkeypatch.setattr(be, "_load", lambda: FakeWM(be._device))
     res = be.transcribe(Path("x.wav"), None)
     assert calls == ["cuda", "cpu"] and [w.w for w in res.words] == ["hi"]
+
+
+class _BrokenGpu(hw.Encoder):
+    """Looks like a GPU encoder that exits 0 but writes a truncated file (seen on old GPUs)."""
+
+    def codec_args(self, crf, maxrate, bufsize, preset):
+        return ["-t", "0.5", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+
+
+@pytest.fixture(scope="module")
+def small_src(tmp_path_factory):
+    src = tmp_path_factory.mktemp("hw") / "s.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "3", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", str(src)], check=True)
+    return src
+
+
+@pytest.mark.parametrize("enc, why", [(_BrokenGpu("h264_broken", "nvenc"), "expected 1080x1920"),
+                                      (hw.Encoder("h264_nope", "nvenc"), "h264_nope")])
+def test_gpu_failures_are_redone_on_the_cpu_and_say_why(tmp_path, small_src, enc, why):
+    clip, fr = _plan()
+    cfg = Config().render.model_copy(update={"preset": "ultrafast", "facecam_ai": False})
+    info = render_clip(small_src, clip, fr, None, "30/1", tmp_path / "o.mp4", cfg, tmp_path, encoder=enc)
+    assert info["encoder"] == "libx264" and why in info["encoder_fallback"]
+    assert abs(info["duration_s"] - 2.0) <= 0.1
+
+
+def test_cpu_renders_report_no_fallback(tmp_path, small_src):
+    clip, fr = _plan()
+    cfg = Config().render.model_copy(update={"preset": "ultrafast", "facecam_ai": False})
+    info = render_clip(small_src, clip, fr, None, "30/1", tmp_path / "o.mp4", cfg, tmp_path, encoder=hw.CPU)
+    assert info["encoder"] == "libx264" and info["encoder_fallback"] == ""
+
+
+def test_an_encoder_that_returns_garbage_fails_its_test(tmp_path):
+    good, black = tmp_path / "good.mkv", tmp_path / "black.mkv"
+    for path, vf in ((good, "null"), (black, "drawbox=c=black:t=fill")):
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", hw.TEST_SOURCE, "-vf", vf,
+                        "-frames:v", "10", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                        str(path)], check=True)
+    assert hw.same_picture(good) and not hw.same_picture(black)
+    assert not hw.same_picture(tmp_path / "missing.mkv")
+
+
+def test_the_cpu_encoder_passes_the_real_encoder_test():
+    assert hw.works(hw.CPU)
